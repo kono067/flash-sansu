@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>フラッシュ暗算</title>
+    <meta name="description" content="四則演算フラッシュ暗算トレーニングアプリ">
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            background: #FFFFFF;
+            color: #000000;
+            font-family: "Helvetica Neue", Arial, "Hiragino Kaku Gothic ProN", "Hiragino Sans", Meiryo, sans-serif;
+            min-height: 100vh;
+        }
+
+        .screen {
+            display: none;
+        }
+
+        .screen.active {
+            display: flex;
+        }
+
+        /* ── 初期画面 ── */
+        #start-screen {
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            gap: 2.4rem;
+        }
+
+        .mode-link {
+            font-size: 1.6rem;
+            color: #000000;
+            text-decoration: none;
+            cursor: pointer;
+            background: none;
+            border: none;
+            font-family: inherit;
+            letter-spacing: 0.05em;
+        }
+
+        .mode-link:hover {
+            text-decoration: underline;
+        }
+
+        /* ── プレイ画面 ── */
+        #play-screen {
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+        }
+
+        #question-display {
+            font-size: 5rem;
+            font-weight: bold;
+            letter-spacing: 0.04em;
+            user-select: none;
+        }
+
+        /* ── 結果画面 ── */
+        #result-screen {
+            flex-direction: column;
+            min-height: 100vh;
+            padding: 3rem 2rem;
+        }
+
+        #result-header {
+            font-size: 1.4rem;
+            margin-bottom: 2rem;
+            text-align: center;
+        }
+
+        #result-list {
+            list-style: none;
+            max-width: 480px;
+            margin: 0 auto;
+            width: 100%;
+        }
+
+        #result-list li {
+            font-size: 1.15rem;
+            padding: 0.55rem 0;
+            font-variant-numeric: tabular-nums;
+        }
+
+        #back-link {
+            display: block;
+            text-align: center;
+            margin-top: 3rem;
+            font-size: 1.2rem;
+            color: #000000;
+            text-decoration: none;
+            cursor: pointer;
+        }
+
+        #back-link:hover {
+            text-decoration: underline;
+        }
+
+        /* ── ポーズ画面 ── */
+        #pause-screen {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: #FFFFFF;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 2.4rem;
+            z-index: 10;
+        }
+
+        .pause-link {
+            font-size: 1.6rem;
+            color: #000000;
+            text-decoration: none;
+            cursor: pointer;
+            background: none;
+            border: none;
+            font-family: inherit;
+            letter-spacing: 0.05em;
+        }
+
+        .pause-link:hover {
+            text-decoration: underline;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- 初期画面 -->
+    <div id="start-screen" class="screen active">
+        <button class="mode-link" data-mode="3">3分</button>
+        <button class="mode-link" data-mode="5">5分</button>
+        <button class="mode-link" data-mode="7">7分</button>
+    </div>
+
+    <!-- プレイ画面 -->
+    <div id="play-screen" class="screen">
+        <div id="question-display"></div>
+    </div>
+
+    <!-- ポーズ画面 -->
+    <div id="pause-screen" class="screen">
+        <button class="pause-link" id="resume-link">つづける</button>
+        <button class="pause-link" id="restart-link">最初からやり直す</button>
+        <button class="pause-link" id="menu-link">メニューに戻る</button>
+    </div>
+
+    <!-- 結果画面 -->
+    <div id="result-screen" class="screen">
+        <div id="result-header"></div>
+        <ul id="result-list"></ul>
+        <a id="back-link">もどる</a>
+    </div>
+
+    <script>
+        // ── 画面切り替え ──
+        function showScreen(id) {
+            document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+            document.getElementById(id).classList.add('active');
+        }
+
+        // ── モード別タイミング（秒） ──
+        const TIMING = {
+            3: { mulDiv: 0.6, addSub: 2.7 },
+            5: { mulDiv: 1.0, addSub: 5.0 },
+            7: { mulDiv: 1.4, addSub: 7.0 }
+        };
+
+        // ── ユーティリティ ──
+        function randInt(min, max) {
+            return Math.floor(Math.random() * (max - min + 1)) + min;
+        }
+
+        // ── 問題生成 ──
+        function generateQuestions() {
+            const questions = [];
+
+            // 1) 掛け算 25問: A × B, A,B ∈ [1,10]
+            for (let i = 0; i < 25; i++) {
+                const a = randInt(1, 10);
+                const b = randInt(1, 10);
+                questions.push({
+                    text: a + ' × ' + b,
+                    answer: a * b,
+                    section: 'mulDiv'
+                });
+            }
+
+            // 2) 割り算 25問: A ÷ B = C（整数）, A ∈ [1,81]
+            for (let i = 0; i < 25; i++) {
+                const b = randInt(1, 9);
+                const c = randInt(1, 9);
+                const a = b * c;
+                questions.push({
+                    text: a + ' ÷ ' + b,
+                    answer: c,
+                    section: 'mulDiv'
+                });
+            }
+
+            // 3) 足し算 25問: A + B, A,B ∈ [1,999]
+            for (let i = 0; i < 25; i++) {
+                const a = randInt(1, 999);
+                const b = randInt(1, 999);
+                questions.push({
+                    text: a + ' + ' + b,
+                    answer: a + b,
+                    section: 'addSub'
+                });
+            }
+
+            // 4) 引き算 25問: 大 - 小, A,B ∈ [1,999], 答え ≥ 0
+            for (let i = 0; i < 25; i++) {
+                let a = randInt(1, 999);
+                let b = randInt(1, 999);
+                if (a < b) { const t = a; a = b; b = t; }
+                questions.push({
+                    text: a + ' − ' + b,
+                    answer: a - b,
+                    section: 'addSub'
+                });
+            }
+
+            return questions;
+        }
+
+        // ── ゲーム状態 ──
+        let currentTimeout = null;
+        let currentMode = null;
+        let paused = false;
+        let gameShowNext = null; // ポーズ解除時に呼ぶ関数
+
+        function clearGame() {
+            if (currentTimeout) {
+                clearTimeout(currentTimeout);
+                currentTimeout = null;
+            }
+            paused = false;
+            gameShowNext = null;
+        }
+
+        // ── ゲーム実行 ──
+        function startGame(mode) {
+            clearGame();
+            currentMode = mode;
+            const timing = TIMING[mode];
+            const questions = generateQuestions();
+            const display = document.getElementById('question-display');
+
+            showScreen('play-screen');
+            display.textContent = '';
+
+            let idx = 0;
+
+            function showNext() {
+                if (idx >= questions.length) {
+                    gameShowNext = null;
+                    showResults(questions);
+                    return;
+                }
+
+                const q = questions[idx];
+                display.textContent = q.text;
+
+                const delay = (q.section === 'mulDiv') ? timing.mulDiv : timing.addSub;
+                idx++;
+                currentTimeout = setTimeout(showNext, delay * 1000);
+            }
+
+            gameShowNext = showNext;
+            showNext();
+        }
+
+        // ── ポーズ ──
+        function pauseGame() {
+            if (!paused && gameShowNext) {
+                paused = true;
+                if (currentTimeout) {
+                    clearTimeout(currentTimeout);
+                    currentTimeout = null;
+                }
+                document.getElementById('pause-screen').classList.add('active');
+            }
+        }
+
+        function resumeGame() {
+            if (paused && gameShowNext) {
+                paused = false;
+                document.getElementById('pause-screen').classList.remove('active');
+                gameShowNext();
+            }
+        }
+
+        // ── 結果表示 ──
+        function showResults(questions) {
+            clearGame();
+            const header = document.getElementById('result-header');
+            const list = document.getElementById('result-list');
+
+            header.textContent = '結果　全' + questions.length + '問';
+            list.innerHTML = '';
+
+            questions.forEach((q, i) => {
+                const li = document.createElement('li');
+                li.textContent = (i + 1) + '.　' + q.text + ' = ' + q.answer;
+                list.appendChild(li);
+            });
+
+            showScreen('result-screen');
+        }
+
+        // ── イベント ──
+        document.querySelectorAll('.mode-link').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const mode = parseInt(btn.dataset.mode, 10);
+                startGame(mode);
+            });
+        });
+
+        // Escキーでポーズ切り替え
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') {
+                if (paused) {
+                    resumeGame();
+                } else {
+                    pauseGame();
+                }
+            }
+        });
+
+        // ポーズ画面のボタン
+        document.getElementById('resume-link').addEventListener('click', resumeGame);
+
+        document.getElementById('restart-link').addEventListener('click', () => {
+            document.getElementById('pause-screen').classList.remove('active');
+            startGame(currentMode);
+        });
+
+        document.getElementById('menu-link').addEventListener('click', () => {
+            document.getElementById('pause-screen').classList.remove('active');
+            clearGame();
+            showScreen('start-screen');
+        });
+
+        document.getElementById('back-link').addEventListener('click', () => {
+            clearGame();
+            showScreen('start-screen');
+        });
+    </script>
+
+</body>
+</html>
